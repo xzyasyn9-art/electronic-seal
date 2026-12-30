@@ -14,6 +14,13 @@ jobs:
       - run: npx cap sync android
       - run: cp native/*.java android/app/src/main/java/com/alkhtam/app/
       - run: printf "\ndependencies { implementation 'androidx.biometric:biometric:1.1.0' }\n" >> android/app/build.gradle
+      - env:
+          KS: ${{ secrets.KHTAM_KEY }}
+        run: |
+          echo "$KS" | base64 -d > "$HOME/khtam.p12"
+          test -s "$HOME/khtam.p12"
+          sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
+          printf "\nandroid { signingConfigs { debug { storeFile file('%s'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } } }\n" "$HOME/khtam.p12" >> android/app/build.gradle
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
