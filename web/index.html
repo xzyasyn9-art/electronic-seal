@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الختام</title>
+<style>
+:root{--ink:#14213d;--paper:#fff;--desk:#d9dee8;--wax:#8c1c33;--line:#aab3c5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.7 "Noto Naskh Arabic",serif}
+header{background:var(--ink);color:#fff;padding:10px 16px;font-size:22px;font-weight:700}
+nav{display:flex;position:sticky;top:0;background:var(--paper);z-index:2;border-bottom:1px solid var(--line)}
+nav button{flex:1;border:0;background:none;padding:12px;font:inherit;color:inherit}
+nav button.on{border-bottom:3px solid var(--wax);font-weight:700}
+section{display:none;padding:14px;max-width:640px;margin:auto}
+section.on{display:block}
+label{display:block;margin-top:10px}
+input,select,textarea,.act{width:100%;padding:10px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
+textarea{min-height:220px}
+.act{background:var(--wax);color:#fff;border:0;margin-top:12px}
+canvas{display:block;width:100%;background:var(--paper);box-shadow:0 2px 10px #0003;margin-top:12px}
+#seal{max-width:280px;margin-inline:auto}
+#doc{touch-action:none}
+.row{display:flex;gap:8px}.row>*{flex:1}
+output{display:block;word-break:break-all;margin-top:8px;font-size:13px}
+</style>
+</head>
+<body>
+<header>الختام</header>
+<nav>
+<button data-t="write" class="on">العقد</button>
+<button data-t="make">الختم</button>
+<button data-t="view">المعاينة</button>
+</nav>
+
+<section id="write" class="on">
+<label>اختر نموذج<select id="tpl"><option value="">عقد فاضي</option><option value="rent">عقد إيجار</option><option value="sale">عقد بيع</option></select></label>
+<label>العنوان<input id="title" value="عقد"></label>
+<label>نص العقد<textarea id="body" placeholder="اكتب بنود العقد هنا"></textarea></label>
+<label>العلامة المائية<input id="wm" placeholder="مثال: اسم الشركة"></label>
+<label>أو ارفع صورة عقد جاهز<input type="file" id="bg" accept="image/*"></label>
+<button class="act" id="clearbg" hidden>شيل صورة العقد</button>
+</section>
+
+<section id="make">
+<label>اسم الجهة<input id="name" value="اسم شركتك"></label>
+<label>سطر تحت<input id="sub" value="القاهرة"></label>
+<div class="row"><label>اللون<input type="color" id="color" value="#1d3a8a"></label>
+<label>الشكل<select id="shape"><option value="circle">دائري</option><option value="rect">مستطيل</option></select></label></div>
+<label>أو استورد ختم من المصمم (PNG)<input type="file" id="imp" accept="image/*"></label>
+<canvas id="seal" width="500" height="500"></canvas>
+<button class="act" id="add">حط الختم على العقد</button>
+</section>
+
+<section id="view">
+<p>اسحب الختم بصباعك لمكانه.</p>
+<div class="row"><select id="page" aria-label="الصفحة"></select><button class="act" id="del" style="margin:0">امسح آخر ختم</button></div>
+<label>حجم آخر ختم<input type="range" id="size" min="100" max="600" value="300"></label>
+<canvas id="doc" width="1240" height="1754"></canvas>
+<button class="act" id="save">احفظ أو شارك العقد</button>
+<output id="hash"></output>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+const TPL={
+rent:['عقد إيجار','إنه في يوم ........ الموافق ..../..../........ تحرر هذا العقد بين:\nالطرف الأول (المؤجر): ........................\nالطرف الثاني (المستأجر): ........................\n\nالبند الأول: أجر الطرف الأول للطرف الثاني العين الكائنة في ........................\nالبند الثاني: مدة الإيجار ........ تبدأ من ..../..../........\nالبند الثالث: القيمة الإيجارية ........ جنيه شهريا.\nالبند الرابع: قيمة التأمين ........ جنيه.\n\nتوقيع المؤجر: ................      توقيع المستأجر: ................'],
+sale:['عقد بيع','إنه في يوم ........ الموافق ..../..../........ تحرر هذا العقد بين:\nالطرف الأول (البائع): ........................\nالطرف الثاني (المشتري): ........................\n\nالبند الأول: باع الطرف الأول للطرف الثاني ........................\nالبند الثاني: الثمن ........ جنيه، المدفوع منه ........ والباقي ........\nالبند الثالث: يقر البائع بملكيته للمبيع وخلوه من الديون والنزاعات.\n\nتوقيع البائع: ................      توقيع المشتري: ................']};
+let stamps=[],bg=null,imported=null,drag=null;
+
+function load(file,cb){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>cb(i);i.src=r.result};r.readAsDataURL(file)}
+
+function drawSeal(){
+ const c=$('seal'),x=c.getContext('2d');x.clearRect(0,0,500,500);
+ if(imported){const k=Math.min(500/imported.width,500/imported.height);x.drawImage(imported,0,0,imported.width*k,imported.height*k);return}
+ x.strokeStyle=x.fillStyle=$('color').value;x.textAlign='center';x.textBaseline='middle';x.direction='rtl';
+ const round=$('shape').value==='circle';
+ [[14,235],[5,205]].forEach(([w,r])=>{x.lineWidth=w;x.beginPath();if(round)x.arc(250,250,r,0,7);else x.rect(250-r,250-r*.6,r*2,r*1.2);x.stroke()});
+ x.font='bold 54px serif';x.fillText($('name').value,250,220,370);
+ x.font='36px serif';x.fillText($('sub').value,250,300,330);
+ x.save();x.globalAlpha=.16;x.translate(250,250);x.rotate(-.6);x.font='30px serif';
+ for(let y=-120;y<=120;y+=60)x.fillText($('name').value,0,y,380);x.restore();
+}
+
+function pages(){
+ const x=$('doc').getContext('2d');x.font='34px serif';
+ const lines=[];
+ $('body').value.split('\n').forEach(p=>{let l='';p.split(' ').forEach(w=>{const t=l?l+' '+w:w;if(l&&x.measureText(t).width>1040){lines.push(l);l=w}else l=t});lines.push(l)});
+ const out=[];for(let i=0;i<lines.length;i+=24)out.push(lines.slice(i,i+24));
+ return out;
+}
+
+function render(n=+$('page').value||0){
+ const c=$('doc'),x=c.getContext('2d'),all=pages(),total=bg?1:all.length;
+ if($('page').options.length!==total)$('page').innerHTML=Array.from({length:total},(_,i)=>`<option value="${i}">صفحة ${i+1}</option>`).join('');
+ n=Math.min(n,total-1);$('page').value=n;
+ x.fillStyle='#fff';x.fillRect(0,0,1240,1754);x.fillStyle='#14213d';x.direction='rtl';
+ if(bg){const k=Math.min(1240/bg.width,1754/bg.height);x.drawImage(bg,(1240-bg.width*k)/2,0,bg.width*k,bg.height*k)}
+ else{x.textAlign='center';x.font='bold 56px serif';x.fillText($('title').value,620,150,1040);
+  x.textAlign='right';x.font='34px serif';all[n].forEach((l,i)=>x.fillText(l,1140,260+i*58))}
+ if($('wm').value){x.save();x.globalAlpha=.1;x.translate(620,877);x.rotate(-.7);x.textAlign='center';x.font='bold 110px serif';
+  [-450,0,450].forEach(y=>x.fillText($('wm').value,0,y,1400));x.restore()}
+ stamps.filter(s=>s.page===n).forEach(s=>x.drawImage(s.img,s.x-s.s/2,s.y-s.s/2,s.s,s.s));
+}
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));
+ b.classList.add('on');$(b.dataset.t).classList.add('on');if(b.dataset.t==='view')render()});
+
+$('tpl').onchange=e=>{const t=TPL[e.target.value];
+ if($('body').value&&!$('tpl').dataset.ok){$('tpl').dataset.ok=1;e.target.value='';alert('النموذج هيمسح الكلام المكتوب. اختاره تاني للتأكيد.');return}
+ delete $('tpl').dataset.ok;$('title').value=t?t[0]:'عقد';$('body').value=t?t[1]:'';keep()};
+const KEYS=['title','body','wm','name','sub','color','shape'];
+function keep(){try{localStorage.khtam=JSON.stringify(KEYS.map(k=>$(k).value))}catch(e){}}
+try{JSON.parse(localStorage.khtam).forEach((v,i)=>$(KEYS[i]).value=v)}catch(e){}
+KEYS.forEach(k=>$(k).addEventListener('input',()=>{if(['name','sub','color','shape'].includes(k)){imported=null;drawSeal()}keep()}));
+
+$('bg').onchange=e=>e.target.files[0]&&load(e.target.files[0],i=>{bg=i;$('clearbg').hidden=false});
+$('clearbg').onclick=()=>{bg=null;$('bg').value='';$('clearbg').hidden=true};
+$('imp').onchange=e=>e.target.files[0]&&load(e.target.files[0],i=>{imported=i;drawSeal()});
+$('add').onclick=()=>{const img=new Image();img.onload=()=>{stamps.push({img,page:+$('page').value||0,x:320,y:1500,s:+$('size').value});document.querySelector('[data-t=view]').click()};img.src=$('seal').toDataURL()};
+$('page').onchange=()=>render();
+$('del').onclick=()=>{stamps.pop();render()};
+$('size').oninput=()=>{const s=stamps.at(-1);if(s){s.s=+$('size').value;render()}};
+
+const pos=e=>{const r=$('doc').getBoundingClientRect();return{x:(e.clientX-r.left)*1240/r.width,y:(e.clientY-r.top)*1754/r.height}};
+$('doc').onpointerdown=e=>{const p=pos(e),n=+$('page').value;drag=[...stamps].reverse().find(s=>s.page===n&&Math.abs(s.x-p.x)<s.s/2&&Math.abs(s.y-p.y)<s.s/2);if(drag)$('doc').setPointerCapture(e.pointerId)};
+$('doc').onpointermove=e=>{if(drag){Object.assign(drag,pos(e));render()}};
+$('doc').onpointerup=$('doc').onpointercancel=()=>drag=null;
+
+$('save').onclick=async()=>{
+ try{
+  const cur=+$('page').value,total=$('page').options.length,cap=window.Capacitor,P=cap&&cap.Plugins,files=[],sums=[],id=Date.now();
+  for(let n=0;n<total;n++){
+   render(n);const url=$('doc').toDataURL('image/png'),name=`khtam-${id}-${n+1}.png`;
+   const bytes=await (await fetch(url)).arrayBuffer();
+   const h=await crypto.subtle.digest('SHA-256',bytes);
+   sums.push(`صفحة ${n+1}: `+[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join(''));
+   if(cap&&cap.isNativePlatform())files.push((await P.Filesystem.writeFile({path:name,data:url.split(',')[1],directory:'CACHE'})).uri);
+   else{const a=document.createElement('a');a.href=url;a.download=name;a.click()}
+  }
+  render(cur);$('hash').textContent='بصمة الملف: '+sums.join(' | ');
+  if(files.length)await P.Share.share({title:$('title').value,files});
+ }catch(e){$('hash').textContent='الحفظ ما تمش: '+e.message}
+};
+drawSeal();render(0);
+</script>
+</body>
+</html>
